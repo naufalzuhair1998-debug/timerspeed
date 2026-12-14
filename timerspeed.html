@@ -1,0 +1,169 @@
+# -*- coding: utf-8 -*-
+"""
+Timer Presentasi 15 Menit - Aplikasi Windows
+Menit ke-12 : Notifikasi fullscreen "Sisa waktu 3 menit lagi"
+Menit ke-15 : Notifikasi fullscreen "WAKTU HABIS!"
+"""
+import tkinter as tk
+from tkinter import messagebox
+
+LIMIT = 15 * 60      # 15 menit (detik)
+WARNING = 12 * 60    # notif di menit ke-12
+
+class TimerApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Timer Presentasi 15 Menit")
+        self.root.geometry("520x420")
+        self.root.configure(bg="#1a1a2e")
+        self.root.resizable(False, False)
+
+        self.elapsed = 0
+        self.running = False
+        self.warned = False
+        self.finished = False
+        self.job = None
+
+        tk.Label(root, text="⏱ TIMER PRESENTASI", bg="#1a1a2e", fg="#ffffff",
+                 font=("Segoe UI", 14)).pack(pady=(20, 5))
+
+        self.display = tk.Label(root, text="00:00", bg="#1a1a2e", fg="#64c8ff",
+                                font=("Consolas", 72, "bold"))
+        self.display.pack(pady=10)
+
+        self.status = tk.Label(root, text='Tekan "Mulai" untuk memulai timer 15 menit',
+                               bg="#1a1a2e", fg="#aaaaaa", font=("Segoe UI", 10))
+        self.status.pack(pady=5)
+
+        btns = tk.Frame(root, bg="#1a1a2e")
+        btns.pack(pady=15)
+
+        self.btn_start = tk.Button(btns, text="▶ Mulai", width=10, bg="#27ae60", fg="white",
+                                   font=("Segoe UI", 11, "bold"), relief="flat",
+                                   activebackground="#2ecc71", command=self.start)
+        self.btn_pause = tk.Button(btns, text="⏸ Jeda", width=10, bg="#f39c12", fg="white",
+                                   font=("Segoe UI", 11, "bold"), relief="flat",
+                                   activebackground="#f5b041", command=self.pause)
+        self.btn_reset = tk.Button(btns, text="↺ Ulang", width=10, bg="#e74c3c", fg="white",
+                                   font=("Segoe UI", 11, "bold"), relief="flat",
+                                   activebackground="#ec7063", command=self.reset)
+        self.btn_full = tk.Button(btns, text="⛶ Fullscreen", width=10, bg="#3498db", fg="white",
+                                  font=("Segoe UI", 11, "bold"), relief="flat",
+                                  activebackground="#5dade2", command=self.toggle_full)
+        for b in (self.btn_start, self.btn_pause, self.btn_reset, self.btn_full):
+            b.pack(side="left", padx=6)
+
+        # Keyboard shortcut
+        self.root.bind("<space>", lambda e: self.pause() if self.running else self.start())
+        self.root.bind("<r>", lambda e: self.reset())
+        self.root.bind("<R>", lambda e: self.reset())
+        self.root.bind("<f>", lambda e: self.toggle_full())
+        self.root.bind("<F>", lambda e: self.toggle_full())
+        self.root.bind("<Escape>", lambda e: self.toggle_full())
+
+        self.is_full = False
+
+    def fmt(self, s):
+        return f"{s//60:02d}:{s%60:02d}"
+
+    def tick(self):
+        if not self.running:
+            return
+        self.elapsed += 1
+        self.display.config(text=self.fmt(self.elapsed))
+
+        if self.elapsed >= WARNING and not self.warned:
+            self.warned = True
+            self.status.config(text="⚠️ Sisa waktu 3 menit!")
+            self.show_overlay("warning")
+            self.root.bell()
+
+        if self.elapsed >= LIMIT and not self.finished:
+            self.finished = True
+            self.pause()
+            self.status.config(text="🛑 Waktu habis!")
+            self.show_overlay("danger")
+            self.root.bell()
+            return
+
+        if self.warned and not self.finished:
+            self.update_warn_countdown()
+
+        self.job = self.root.after(1000, self.tick)
+
+    def update_warn_countdown(self):
+        if hasattr(self, "warn_label") and self.warn_label.winfo_exists():
+            self.warn_label.config(text=self.fmt(LIMIT - self.elapsed))
+
+    def start(self):
+        if self.running or self.finished:
+            return
+        self.running = True
+        self.status.config(text="▶ Timer berjalan...")
+        if not self.is_full:
+            self.go_full()
+        self.job = self.root.after(1000, self.tick)
+
+    def pause(self):
+        self.running = False
+        if self.job:
+            self.root.after_cancel(self.job)
+            self.job = None
+        if not self.finished:
+            self.status.config(text="⏸ Timer dijeda")
+
+    def reset(self):
+        self.pause()
+        self.elapsed = 0
+        self.warned = False
+        self.finished = False
+        self.display.config(text="00:00")
+        self.status.config(text='Tekan "Mulai" untuk memulai timer 15 menit')
+
+    def toggle_full(self):
+        if self.is_full:
+            self.root.attributes("-fullscreen", False)
+            self.is_full = False
+        else:
+            self.go_full()
+
+    def go_full(self):
+        self.root.attributes("-fullscreen", True)
+        self.is_full = True
+
+    def show_overlay(self, kind):
+        ov = tk.Toplevel(self.root)
+        ov.overrideredirect(True)
+        ov.attributes("-topmost", True)
+        sw, sh = ov.winfo_screenwidth(), ov.winfo_screenheight()
+        ov.geometry(f"{sw}x{sh}+0+0")
+
+        if kind == "warning":
+            bg, title, sub = "#f39c12", "⏰ PERINGATAN!", "Sisa waktu 3 menit lagi"
+        else:
+            bg, title, sub = "#e74c3c", "🛑 WAKTU HABIS!", "Waktu sudah habis.\nSilakan akhiri sesi Anda."
+
+        ov.configure(bg=bg)
+        tk.Label(ov, text=title, bg=bg, fg="white",
+                 font=("Segoe UI", 72, "bold")).pack(expand=True)
+        tk.Label(ov, text=sub, bg=bg, fg="white",
+                 font=("Segoe UI", 32)).pack(pady=10)
+
+        if kind == "warning":
+            self.warn_label = tk.Label(ov, text=self.fmt(LIMIT - self.elapsed),
+                                       bg=bg, fg="white", font=("Consolas", 96, "bold"))
+            self.warn_label.pack(pady=20)
+
+        tk.Label(ov, text="Klik layar atau tekan Esc untuk kembali ke timer",
+                 bg=bg, fg="white", font=("Segoe UI", 12)).pack(side="bottom", pady=25)
+
+        ov.bind("<Button-1>", lambda e: ov.destroy())
+        ov.bind("<Escape>", lambda e: ov.destroy())
+        ov.grab_set()
+        ov.focus_set()
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = TimerApp(root)
+    root.mainloop()
